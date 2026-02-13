@@ -97,6 +97,42 @@ Manage quest progress and availability for specific teams.
 | `sendMail(player: Player, sender: String, item: ItemStack, isEnder: boolean)` | Sends a single item to a player's mailbox. |
 | `sendParcel(player: Player, sender: String, items: List<ItemStack>, isEnder: boolean)` | Sends multiple items as a parcel. |
 
+#### 5. Custom Text Replacers (Placeholders)
+
+**Event ID:** `ContactEvents.registerReplacers`
+Allows you to define custom placeholders (e.g., `<my_score>`) that are dynamically replaced with real data when a player submits a task or receives a reward.
+
+| Method | Description |
+| --- | --- |
+| `event.registerPostcardTask(key, (player, team) => string)` | Defines a placeholder for **Postcard Tasks**. Used to validate if the player wrote the correct dynamic value. |
+| `event.registerRedPacketTask(key, (player, team) => string)` | Defines a placeholder for **Red Packet Tasks**. |
+| `event.registerPostcardReward((text, player) => string)` | Registers a global processor for **Postcard Rewards**. It runs on the reward text before sending. |
+| `event.registerRedPacketReward((text, player) => string)` | **(1.21.1+ Only)** Registers a global processor for **Red Packet Rewards**. <br><br>⚠️ *Not available in 1.20.1 due to mod limitations.* |
+| `event.registerNpcReply((text, context) => string)` | Process text for NPC error replies defined in `npc_config.json`. |
+
+**Example Script:**
+
+```javascript
+ContactEvents.registerReplacers(event => {
+    // Task Placeholder:
+    // If the quest requires text "I am level <lvl>", and the player is Level 30,
+    // they must write "I am level 30" to complete the task.
+    event.registerPostcardTask("<lvl>", (player, team) => {
+        return player.xpLevel.toFixed(0)
+    })
+
+    // Reward Replacer:
+    // Replaces placeholders in the reward config before sending mail to player
+    event.registerPostcardReward((text, player) => {
+        if (text.includes("<server_time>")) {
+            return text.replace("<server_time>", new Date().toLocaleTimeString())
+        }
+        return text
+    })
+})
+
+```
+
 ---
 
 <a id="中文指南"></a>
@@ -224,6 +260,42 @@ ContactEvents.mailReceived(event => {
             ContactQuests.forceQuest(teamData, "9F8E7D")
         }
     }
+})
+
+```
+
+#### 5. 自定义文本替换 (占位符注册)
+
+**事件 ID:** `ContactEvents.registerReplacers`
+允许你注册自定义占位符（例如 `<my_score>`）。当玩家提交任务或领取奖励时，这些占位符会被动态替换为实际数据。
+
+| 方法名 (Method) | 说明 |
+| --- | --- |
+| `event.registerPostcardTask(key, (player, team) => string)` | 为 **明信片任务** 定义占位符。用于检测玩家是否填写了正确的动态数值。 |
+| `event.registerRedPacketTask(key, (player, team) => string)` | 为 **红包任务** 定义占位符。 |
+| `event.registerPostcardReward((text, player) => string)` | 为 **明信片奖励** 注册全局文本处理器。在奖励发放前处理文本。 |
+| `event.registerRedPacketReward((text, player) => string)` | **(仅限 1.21.1+)** 为 **红包奖励** 注册全局文本处理器。<br><br>⚠️ *由于 Contact 模组限制，1.20.1 版本不支持此功能。* |
+| `event.registerNpcReply((text, context) => string)` | 处理 `npc_config.json` 中定义的 NPC 回信文本。 |
+
+**脚本示例:**
+
+```javascript
+ContactEvents.registerReplacers(event => {
+    // 任务占位符 (Task):
+    // 如果任务要求文本为 "我现在的等级是 <lvl>"，而玩家是 30 级，
+    // 玩家必须在明信片上写 "我现在的等级是 30" 才能完成任务。
+    event.registerPostcardTask("<lvl>", (player, team) => {
+        return player.xpLevel.toFixed(0)
+    })
+
+    // 奖励替换器 (Reward):
+    // 在向玩家发送奖励邮件前，处理配置中的文本
+    event.registerPostcardReward((text, player) => {
+        if (text.includes("<server_time>")) {
+            return text.replace("<server_time>", new Date().toLocaleTimeString())
+        }
+        return text
+    })
 })
 
 ```
