@@ -1,147 +1,135 @@
-# Advanced Quest Logic / 进阶任务逻辑
+# Advanced Quest Logic
 
-<div align="center">
-
-[**[ 🇺🇸 English Guide ]**](#english-guide) | [**[ 🇨🇳 中文指南 ]**](#中文指南)
-
-</div>
+[English](#english-guide) · [中文](#中文指南)
 
 ---
 
 <a id="english-guide"></a>
 
-## 🇺🇸 English Guide
+## English Guide
 
-ContactQuests introduces advanced logic controls to FTB Quests, allowing map makers to create **Branching Storylines** and **Hidden Object Quests** without complex KubeJS scripts.
+In ContactQuests (**2.1.5-1.21.1**, Minecraft 1.21.1 NeoForge), quest logic settings in the FTB Quests editor sidebar control **whether a quest can be started** and **whether it is hidden**, based on team tags or the completion state of conflicting quests.
 
-These settings can be found in the quest editor sidebar (usually at the bottom) when editing any quest.
+### Required Tags (Clue Quests)
 
-### 🔓 Required Tags (Hidden Clues)
+#### Configuration Steps
 
-This feature allows you to lock or hide quests until a player obtains a specific "Tag".
+1. On a Postcard or Parcel reward, add tag IDs to `unlock_tags`. The tags are saved onto the postcard itself or the parcel's inner reward item.
+2. Players must claim the mail and **right-click the tagged item in their main hand** to grant the tag to their current team. Receiving mail, keeping it in inventory, or opening the outer parcel does not automatically trigger the unlock.
+3. On the target quest, open **`ContactQuests Tag Settings`** in the editor sidebar and configure `required_tags`, `mode`, and `hide_without_tags`.
 
-* **How to give Tags**: Use the **[Reward: Unlock Tags]** feature on Postcards or Parcels. When a player receives/opens that reward, the tag is permanently added to their team data.
-* **How to require Tags**: Configure the target quest to require that specific tag.
+#### Settings (`ContactQuests Tag Settings`)
 
-#### Configuration Settings
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `required_tags` | Empty | List of string tag IDs required by this quest. Empty means no extra tag restriction. |
+| `mode` | `ALL` | `ALL`: The current team must hold all listed tags to unlock; otherwise starting is blocked. `ANY`: Affected by a known issue in **2.1.5-1.21.1** (see below); use `ALL` for new clue quests. |
+| `hide_without_tags` | `false` | In normal modes such as `ALL`, `true` hides the quest while tag requirements are unmet, and `false` keeps it visible but unstartable. |
 
-Located in the `ContactQuests Tag Settings` group:
+**Known limitation (2.1.5-1.21.1):** When `mode` is set to `ANY`, holding any listed tag blocks starting (and hides the quest if `hide_without_tags` is `true`). Use `ALL` for new clue quests.
 
-| Option | Description |
-| --- | --- |
-| **Required Unlock Tags** | A list of Tag IDs (Strings) required to access this quest.<br><br>*(e.g., `clue_forest_temple`)* |
-| **Tag Matching Mode** | • `ALL`: Player must have **every** tag listed.<br><br>• `ANY`: Player needs **at least one** of the listed tags. |
-| **Hide Completely if Locked** | • `True`: The quest is completely invisible until tags are met.<br><br>• `False`: The quest is visible but locked (cannot be started). |
+Tags are stored in FTB Quests' quest data for the current team alongside FTB Teams, so they are shared within the current team and do not cross teams. Admin commands can remove team tags, and FTB Quests' own prerequisites and mutex rules must still be satisfied.
 
-#### 💡 Example Use Case: "The Secret Letter"
+#### Example: "The Secret Letter"
 
-1. Create a quest that gives a **Postcard Reward**.
-2. In the reward settings, add a tag: `read_secret_letter`.
-3. Create a new quest "Hidden Treasure".
-4. In "Required Unlock Tags", add `read_secret_letter` and enable "Hide Completely".
-5. **Result**: The "Hidden Treasure" quest will remain invisible until the player actually receives the postcard.
+1. Add a **Postcard reward** to a prerequisite quest and put `read_secret_letter` in `unlock_tags`.
+2. On the target quest, add `read_secret_letter` to `required_tags`, set `mode` to `ALL`, and set `hide_without_tags` to `true`.
+3. **Result:** Claiming the letter into the mailbox alone does not unlock the quest. After a player **right-clicks the postcard in their main hand**, the current team receives `read_secret_letter`; once the team tag and any other quest prerequisites are both satisfied, the target quest becomes visible and startable.
 
----
+### Mutex / Branching Quests
 
-### 🔀 Mutex / Branching Quests
+#### Configuration Steps
 
-"Mutex" (Mutual Exclusion) allows you to create branching paths where choosing one option **locks** the others.
+1. Open **`Mutual Exclusion/Branching`** in the quest editor sidebar.
+2. Select conflicting quests or objects in `mutex_refs`, then configure `mutex_mode`, `mutex_count` (when using `NUMBER`), and `hide_if_locked`.
+3. Mutex only applies in the configured direction; if you want two quests to lock each other out (bidirectional exclusion), configure `mutex_refs` on both sides.
 
-#### Configuration Settings
+#### Settings (`Mutual Exclusion/Branching`)
 
-Located in the `Mutual Exclusion/Branching` group:
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `mutex_refs` | Empty | List of conflicting quests or objects. Empty adds no extra mutex lock. |
+| `mutex_mode` | `ANY` | `ANY`: Locks if the current team completed any listed object (works normally, unlike tag `ANY`). `ALL`: Locks only if all listed objects are completed. `NUMBER`: Locks when the completed count is `>= mutex_count`. |
+| `mutex_count` | `1` | Completion threshold; takes effect only when `mutex_mode` is `NUMBER`. |
+| `hide_if_locked` | `false` | `true`: Hides the quest while locked. `false`: Keeps it visible but unstartable. |
 
-| Option | Description |
-| --- | --- |
-| **Mutex Object IDs** | Select other quests that conflict with this one.<br><br>*Click to select quests from the list.* |
-| **Lock Condition Mode** | • `Complete ANY`: This quest locks if **any** selected quest is completed.<br><br>• `Complete ALL`: Locks only if **all** selected quests are completed.<br><br>• `Complete Specific Number`: Locks if X number of selected quests are done. |
-| **Hide if Locked** | If enabled, this quest disappears entirely if the path is closed. Otherwise, it shows as locked (greyed out). |
+Lock states are evaluated from the referenced quests or objects' current completion state, so resetting quest progress or changing the configuration updates whether a quest is locked.
 
-#### 💡 Example Use Case: "Choose Your Class"
-
-Scenario: You want players to pick between **Warrior** and **Mage**.
+#### Example: "Choose Your Class"
 
 1. Create two quests: **[Become Warrior]** and **[Become Mage]**.
-2. Edit **[Become Warrior]**:
-* Open "Mutual Exclusion".
-* Add **[Become Mage]** to the "Mutex Object IDs" list.
-* Set Mode to `Complete ANY`.
+2. Edit **[Become Warrior]**: add **[Become Mage]** to `mutex_refs` and set `mutex_mode` to `ANY`.
+3. Edit **[Become Mage]**: add **[Become Warrior]** to `mutex_refs` and set `mutex_mode` to `ANY`.
+4. **Result:** Because both sides are configured, once the current team completes **[Become Warrior]**, **[Become Mage]** locks (and hides if `hide_if_locked` is `true`), and vice versa.
 
+### Related Guides
 
-3. Edit **[Become Mage]**:
-* Open "Mutual Exclusion".
-* Add **[Become Warrior]** to the "Mutex Object IDs" list.
-* Set Mode to `Complete ANY`.
-
-
-4. **Result**: Once a player completes "Become Warrior", the "Become Mage" quest becomes permanently locked (and vice versa).
+- [Tasks & Rewards Mechanics](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#english-guide) — Team-size reward scaling and reward item mechanics.
+- [Commands & Permissions](https://github.com/NightFrost42/ContactQuests/wiki/Commands-%26-Permissions---%E5%91%BD%E4%BB%A4%E4%B8%8E%E6%9D%83%E9%99%90#english-guide) — Admin commands for inspecting or removing team tags.
+- [KubeJS Integration](https://github.com/NightFrost42/ContactQuests/wiki/KubeJS-Integration---KubeJS-%E8%81%94%E5%8A%A8#english-guide) — Control quest availability in scripts via `forceQuest` and `blockQuest`.
 
 ---
 
 <a id="中文指南"></a>
 
-## 🇨🇳 中文指南
+## 中文指南
 
-ContactQuests 为 FTB Quests 编辑器注入了高级逻辑控制功能，允许整合包作者在不编写 KubeJS 脚本的情况下，轻松制作 **多线剧情分支** 和 **隐藏线索任务**。
+在 ContactQuests（**2.1.5-1.21.1**，Minecraft 1.21.1 NeoForge）中，FTB Quests 任务编辑器侧边栏的逻辑设置可控制**任务能否开始**与**是否隐藏**，从而结合队伍标签或冲突任务的完成状态实现线索任务与互斥分支。
 
-编辑任意任务时，你可以在侧边栏（通常在底部）找到这些新增的设置组。
+### 标签锁（线索任务）
 
-### 🔓 标签锁 (Required Tags)
+#### 操作步骤
 
-此功能允许你锁定或隐藏某个任务，直到玩家获得特定的“Tag”（线索/标签）。
+1. 在明信片奖励或包裹奖励的 `unlock_tags` 中添加标签 ID，标签会保存在明信片本身或包裹内部奖励物品上。
+2. 玩家将邮件领到邮箱后，必须**主手右键该标签物品**，才会把标签授予当前队伍。仅收到邮件、放在背包或打开外包装不会自动解锁。
+3. 打开目标任务编辑器侧边栏的 **`ContactQuests Tag 设置`**，配置 `required_tags`、`mode` 与 `hide_without_tags`。
 
-* **如何给予 Tag**：使用明信片或包裹奖励中的 **[解锁标签 (Unlock Tags)]** 功能。当玩家领取或拆开该奖励时，Tag 会被永久记录到玩家的队伍数据中。
-* **如何检测 Tag**：在目标任务中配置“所需解锁 Tag”。
+#### 配置说明（`ContactQuests Tag 设置`）
 
-#### 配置项说明
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `required_tags` | 空 | 字符串标签 ID 列表。为空时不附加额外标签限制。 |
+| `mode` | `ALL` | `ALL`：当前队伍拥有全部指定标签才解锁，未满足时阻止开始。`ANY`：**2.1.5-1.21.1** 存在已知异常（见下方说明），新线索任务请使用 `ALL`。 |
+| `hide_without_tags` | `false` | 在 `ALL` 等正常模式下，`true` 会在未满足标签条件时隐藏任务，`false` 会保持可见但阻止开始。 |
 
-位于 `ContactQuests Tag 设置` 组：
+**已知限制（2.1.5-1.21.1）：** 将 `mode` 设为 `ANY` 时存在判定异常——当前队伍拥有任一列出标签反而会阻止开始（`hide_without_tags` 为 `true` 时还会隐藏任务），因此新建线索任务请使用 `ALL`。
 
-| 选项 | 说明 |
-| --- | --- |
-| **所需解锁 Tag (Required Unlock Tags)** | 进入此任务所需的 Tag ID 列表（字符串）。<br><br>*(例如：`clue_forest_temple`)* |
-| **Tag 匹配模式 (Tag Matching Mode)** | • `ALL`: 玩家必须拥有列表中的 **所有** Tag。<br><br>• `ANY`: 玩家只需拥有 **任意一个** Tag。 |
-| **未解锁时完全隐藏 (Hide Completely if Locked)** | • `True`: 在满足 Tag 条件前，该任务对玩家完全不可见。<br><br>• `False`: 任务可见，但在满足 Tag 前处于锁定状态。 |
+标签保存在 FTB Quests 的当前队伍任务数据中，配合 FTBTeams 队伍生效，由当前队伍共享，不跨队。管理员命令可删除标签；目标任务仍须同时满足 FTB 原有的前置与互斥条件。
 
-#### 💡 使用案例：“神秘信件”
+#### 示例：“秘密信件”
 
-1. 创建一个任务，给予一个 **明信片奖励**。
-2. 在奖励设置中，添加 Tag：`read_secret_letter`。
-3. 创建一个新任务“隐藏宝藏”。
-4. 在“所需解锁 Tag”中填入 `read_secret_letter`，并勾选“完全隐藏”。
-5. **结果**：“隐藏宝藏”任务会一直保持隐藏，直到玩家真正收到那张明信片。
+1. 为前置任务添加**明信片奖励**，并在 `unlock_tags` 中填写 `read_secret_letter`。
+2. 在目标任务中将 `required_tags` 设为 `read_secret_letter`，`mode` 设为 `ALL`，`hide_without_tags` 设为 `true`。
+3. **结果：** 仅把信领到邮箱还不会解锁任务。玩家**主手右键明信片**后，当前队伍才会获得 `read_secret_letter`；在队伍标签与任务其他前置条件同时满足后，目标任务才会显示并可开始。
 
----
+### 互斥/分支任务
 
-### 🔀 互斥/分支任务 (Mutex Tasks)
+#### 操作步骤
 
-“互斥 (Mutex)”允许你创建分支路线。当玩家完成某一条路线时，其他冲突的路线将被**锁定**。
+1. 在任务编辑器侧边栏打开 **`互斥/分支任务设置`**。
+2. 在 `mutex_refs` 中勾选冲突任务/对象，再设置 `mutex_mode`、`mutex_count`（使用 `NUMBER` 时）与 `hide_if_locked`。
+3. 互斥只按当前配置的方向生效；仅在需要双向互斥时，才需要在两边任务中互相配置对方。
 
-#### 配置项说明
+#### 配置说明（`互斥/分支任务设置`）
 
-位于 `互斥/分支任务设置` 组：
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `mutex_refs` | 空 | 冲突任务/对象列表。为空时不施加额外互斥锁定。 |
+| `mutex_mode` | `ANY` | `ANY`：当前队伍完成列表中任一对象即锁定（正常生效，不同于标签 `ANY`）。`ALL`：完成全部对象才锁定。`NUMBER`：完成数 `>= mutex_count` 时锁定。 |
+| `mutex_count` | `1` | 完成数阈值，仅在 `mutex_mode` 为 `NUMBER` 时生效。 |
+| `hide_if_locked` | `false` | `true`：被锁定时隐藏任务。`false`：仍显示任务，但不可开始。 |
 
-| 选项 | 说明 |
-| --- | --- |
-| **互斥对象 ID (Mutex Object IDs)** | 选择与当前任务冲突的其他任务。<br><br>*点击列表选择即可。* |
-| **锁定条件模式 (Lock Condition Mode)** | • `Complete ANY (完成任一)`: 只要完成了列表中的 **任意一个** 任务，当前任务就会被锁定。<br><br>• `Complete ALL (完成所有)`: 只有完成了列表中的 **所有** 任务，当前任务才会被锁定。<br><br>• `Complete Specific Number (完成特定数量)`: 当完成了 X 个冲突任务时锁定。 |
-| **锁定时隐藏此任务 (Hide if Locked)** | 如果启用，当路线被锁死后，该任务会直接消失。否则会显示为锁定状态（灰色不可点击）。 |
+完成数按所引用任务/对象的当前状态计算，重置任务进度或修改配置都会影响锁定结果。
 
-#### 💡 使用案例：“职业选择”
+#### 示例：“职业选择”
 
-场景：你想让玩家在 **[成为战士]** 和 **[成为法师]** 之间二选一。
+1. 创建 **[成为战士]** 与 **[成为法师]** 两个任务。
+2. 编辑 **[成为战士]**：在 `mutex_refs` 中选中 **[成为法师]**，`mutex_mode` 设为 `ANY`。
+3. 编辑 **[成为法师]**：在 `mutex_refs` 中选中 **[成为战士]**，`mutex_mode` 设为 `ANY`。
+4. **结果：** 因为两边互相配置了对方，当前队伍完成其中一方后，另一方即被锁定（若 `hide_if_locked` 为 `true` 则同时隐藏）。
 
-1. 创建两个任务：**[成为战士]** 和 **[成为法师]**。
-2. 编辑 **[成为战士]**：
-* 打开“互斥/分支任务设置”。
-* 将 **[成为法师]** 加入到“互斥对象 ID”列表中。
-* 模式设为 `Complete ANY`。
+### 相关文档
 
-
-3. 编辑 **[成为法师]**：
-* 打开“互斥/分支任务设置”。
-* 将 **[成为战士]** 加入到“互斥对象 ID”列表中。
-* 模式设为 `Complete ANY`。
-
-
-4. **结果**：一旦玩家完成了“成为战士”，“成为法师”任务就会被永久锁定（反之亦然）。
+- [任务与奖励机制详解](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#中文指南) — 人数倍率与奖励物品机制。
+- [命令与权限](https://github.com/NightFrost42/ContactQuests/wiki/Commands-%26-Permissions---%E5%91%BD%E4%BB%A4%E4%B8%8E%E6%9D%83%E9%99%90#中文指南) — 查询或删除队伍标签的管理命令。
+- [KubeJS 联动](https://github.com/NightFrost42/ContactQuests/wiki/KubeJS-Integration---KubeJS-%E8%81%94%E5%8A%A8#中文指南) — 通过 `forceQuest`、`blockQuest` 在脚本中控制任务可用状态。

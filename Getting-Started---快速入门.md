@@ -1,147 +1,55 @@
-# Getting Started / 快速入门
+# Getting Started
 
-<div align="center">
-
-**[[ 🇺🇸 English Guide ](#-english-guide)] | [[ 🇨🇳 中文指南 ](#-中文指南)**]
-
-</div>
-
----
+[English](#english-guide) · [中文](#中文指南)
 
 <a id="english-guide"></a>
 
-## 🇺🇸 English Guide
+## English Guide
 
-Welcome to the world of ContactQuests! This guide will walk you through the two core mechanics of the mod: **Submitting Delivery Tasks** and **Claiming Postal Rewards**.
+> **Applies to: 2.1.5-1.21.1 · Minecraft 1.21.1 / NeoForge**
 
-### 📦 How to Submit Tasks
+This page explains how to send quest items and receive rewards in ContactQuests. A **Postbox** sends mail; a **Mailbox** receives mail and binds to your FTB Teams party. Quest NPCs are configured recipient names, so no physical NPC entity is needed.
 
-In ContactQuests, you don't just "hand in" items; you must physically mail them to the quest NPC.
+### Send task mail
 
-1. **Preparation**:
-* Check the quest requirements. Ensure you have both the **Submission Items** (the quest goal) and the necessary **Packaging Materials** (e.g., Parcel, Envelope, or Red Packet wrapper) in your inventory.
+1. Check the task's recipient, required items, quantities, blessing or postcard text, and postcard style. Prepare the items to submit along with matching Contact mail material (parcel, envelope, red packet, or postcard) in your inventory. If a postcard style is required, prepare that style beforehand.
+2. Open the task details in FTB Quests and click **Submit**. If valid mail material is found, the recipient name is copied to your clipboard, that mail item's editing or packaging screen opens, and matching items or text are filled in. If mail material is missing, the button stays disabled and shows a red hover tooltip.
+3. Check the contents and text, then finish packaging or save the postcard in Contact's screen. Auto-fill only prepares the mail; it does not send it.
+4. Open a **Postbox**, put the mail in the attachment slot, paste the recipient name with `Ctrl+V`, and send it.
+5. Wait for delivery processing, then check your task progress. All task requirements must be met for the task to complete; sending just any item does not guarantee completion. See the [Configuration Guide](https://github.com/NightFrost42/ContactQuests/wiki/Configuration-Guide---%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6%E6%8C%87%E5%8D%97#english-config) for delivery timing.
 
+### Receive mail rewards
 
-2. **Auto-Fill & Address**:
-* Open the Quest UI and click on the specific task item.
-* Click the **Submit** button in the task detail view.
-* **Automation**: The mod will automatically place items into the packaging interface.
-* *Note*: If you lack packaging materials, red warning text will appear to alert you.
-* *Postcards/Red Packets*: The mod will automatically "type" the required text or write the blessing for you during this step.
+1. Open the FTB Quests sidebar and click **Team Mailbox Binder** to get a binding card.
+2. Place a **Mailbox**. Hold the binding card, crouch (`Shift`), and right-click the Mailbox. Success consumes the card and binds the Mailbox to your current FTB Teams party.
+3. Each party can only bind one Mailbox. If another Mailbox is already bound, rebinding is refused and its location is shown—check that original Mailbox first. Do not rely on breaking the Mailbox to clear a binding, and there is no unbind command in the public release.
+4. Claim the reward in the quest screen. It is sent to your party's bound Mailbox; if no Mailbox is bound or space is full, delivery retries at intervals.
+5. Take the mail out of the Mailbox, then use Contact's item interface to open parcels or red packets, or read postcards directly.
 
-
-* **Copy Address**: Clicking Submit also copies the NPC's address to your clipboard.
-
-
-3. **Finalize Packaging**:
-* Once the items are filled in the packaging interface, click the **Pack** button to seal it.
-
-
-4. **Mailing**:
-* Go to a **Mailbox**, insert your sealed package/letter.
-* Paste the recipient's address (Ctrl+V) into the address bar.
-
-
-5. **Completion**:
-* Send the mail and wait. The quest will complete once the item is successfully delivered to the NPC.
-
-
-
-### 🎁 How to Claim Rewards
-
-Rewards in ContactQuests are delivered as parcels to your mailbox. To receive them, you must link your team to a physical mailbox.
-
-1. **Get the Binder**:
-* Open the **FTB Quests** interface.
-* Look for the button in the top-left sidebar or emergency items menu: **"Click to get Team Mailbox Binder"**. Click it to receive the item.
-
-
-2. **Bind Your Mailbox**:
-* Place a Mailbox in the world.
-* Hold the **Team Mailbox Binder**, **Crouch (Shift)**, and **Right-Click** on the Mailbox.
-* You should see a success message indicating the mailbox is now bound to your FTB Team.
-
-
-3. **Claim Reward**:
-* Go back to the Quest interface and click the **Claim Reward** button on a completed quest.
-
-
-4. **Delivery**:
-* Wait for the logistics system to deliver your reward. (Delivery time depends on configuration).
-
-
-5. **Unpack**:
-* Open your mailbox and retrieve the reward package.
-* Hold the package/red packet in your hand and **Right-Click** to unpack it and get your items.
-* *Version Note*: Due to a limitation in the Contact mod, you can only view the specific "Blessing" text on Red Packets in the inventory in **Minecraft 1.21.1+**.
-
-
-
----
+Non-item entries in reward tables are granted in their own reward form rather than mailed; see [Tasks & Rewards Mechanics](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#english-guide).
 
 <a id="中文指南"></a>
 
-## 🇨🇳 中文指南
+## 中文指南
 
-欢迎使用 ContactQuests！本指南将带你快速掌握模组的两个核心机制：**提交物流任务** 和 **领取邮递奖励**。
+> **适用版本：2.1.5-1.21.1 · Minecraft 1.21.1 / NeoForge**
 
-### 📦 如何提交任务
+本页说明怎么在 ContactQuests 中寄任务物品和收奖励。**邮筒（Postbox）**用来寄出；**邮箱（Mailbox）**用来收件和绑定队伍。NPC 是配置好的收件人名称，不需要实体 NPC。
 
-在 ContactQuests 中，你不能直接“上交”物品，而是必须通过物流系统将物品实际寄送给任务 NPC。
+### 寄出任务邮件
 
-1. **准备工作**：
-* 查看任务需求，确保你的背包中拥有**提交所需的物品**以及必要的**包装材料**（如包裹盒、信封或红包皮）。
+1. 先查看任务的收件人、物品、数量，以及祝福语、明信片文字和样式。背包里备好要提交的物品，以及对应的包裹、信封、红包或明信片材料；有样式要求的明信片必须提前备好对应样式。
+2. 打开 FTB Quests 任务详情，点击 **Submit**。找到有效邮件材料后，系统会复制收件人到剪贴板，打开该邮件的编辑或包装界面，并自动填入物品或文字。缺少邮件材料时按钮会禁用，并显示红色悬停提示。
+3. 检查内容和文字，按 Contact 界面完成包装或保存明信片。自动填充不会自动发送。
+4. 打开**邮筒（Postbox）**放入附件，按 `Ctrl+V` 粘贴收件人名称后寄出。
+5. 等待配送处理后再看任务进度。满足全部任务要求才会完成，不保证寄出任意物品就完成。配送时间见[配置文件指南](https://github.com/NightFrost42/ContactQuests/wiki/Configuration-Guide---%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6%E6%8C%87%E5%8D%97#中文配置)。
 
+### 收取邮件奖励
 
-2. **自动填充与地址获取**：
-* 打开任务界面，点击具体的任务图标。
-* 点击任务详情页中的 **Submit (提交)** 按钮。
-* **自动化操作**：模组会自动将背包中的物品放入打包界面。
-* *注意*：如果你缺少包装材料（如没有信封），屏幕上会出现**红字警告**提示你补充材料。
-* *明信片/红包*：在此步骤中，模组会自动为你模拟打字填充明信片内容，或自动写入红包所需的祝福语。
+1. 从 FTB Quests 侧边栏的 **Team Mailbox Binder** 按钮拿一张绑定卡。
+2. 放一个**邮箱（Mailbox）**，持绑定卡蹲下（`Shift`）右键邮箱。成功会消耗绑定卡，并绑定到当前 FTB Teams 队伍。
+3. 队伍只能绑定一个邮箱。已有绑定时会拒绝重新绑定并提示位置，先按提示检查原邮箱；不能靠拆除邮箱确保清理绑定，公开版也没有专门的解绑命令。
+4. 之后在任务界面点击领取，奖励会发往队伍邮箱；邮箱未绑定或空间不足时会按间隔重试。
+5. 取出后按 Contact 物品界面打开包裹或红包，明信片可直接阅读。
 
-
-* **复制地址**：点击提交按钮时，NPC 的收件地址通常会自动复制到你的剪贴板中。
-
-
-3. **完成打包**：
-* 在自动弹出的打包界面确认无误后，点击打包按钮将其封装。
-
-
-4. **投递**：
-* 前往任意 **邮筒 (Mailbox)**，将封装好的包裹/信件放入附件槽。
-* 在地址栏中**粘贴 (Ctrl+V)** 刚才复制的收件人地址。
-
-
-5. **等待结算**：
-* 发送邮件并等待。当物流显示“已送达”时，任务状态即会自动更新为完成。
-
-
-
-### 🎁 如何领取奖励
-
-ContactQuests 的奖励是以包裹形式投递到你家门口的。为了接收奖励，你需要将你的 FTB 队伍与一个物理邮箱进行绑定。
-
-1. **获取绑定器**：
-* 进入 **FTB Quests** 任务界面。
-* 在左上角侧边栏（或紧急物品栏）找到 **“点击以获得团队邮箱绑定器”** 按钮，点击获取该物品。
-
-
-2. **绑定邮箱**：
-* 在世界中放置一个邮筒。
-* 手持 **团队邮箱绑定器 (Team Mailbox Binder)**，**蹲下 (Shift)** 并对着邮筒 **右键**。
-* 聊天栏出现成功提示，即表示该邮箱已与你的 FTB 队伍绑定。
-
-
-3. **点击领取**：
-* 回到任务界面，点击已完成任务的 **领取奖励** 按钮。
-
-
-4. **等待送达**：
-* 等待物流系统派送（派送时间取决于整合包的配置）。
-
-
-5. **拆包**：
-* 打开邮箱取出奖励包裹。
-* 手持包裹或红包，**右键** 即可拆包获得内部物品。
-* *版本提示*：由于 Contact (往来) 模组自身的限制，目前仅在 **1.21.1** 及以上版本中，你才能在背包栏中查看到红包上的祝福语内容。
+奖励表中的非物品条目会按自身奖励形式发放，不会全部塞进邮件，详见[任务与奖励机制](https://github.com/NightFrost42/ContactQuests/wiki/Tasks-%26-Rewards-Mechanics---%E4%BB%BB%E5%8A%A1%E4%B8%8E%E5%A5%96%E5%8A%B1%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3#中文指南)。

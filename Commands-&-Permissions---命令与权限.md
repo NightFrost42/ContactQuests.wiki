@@ -1,171 +1,117 @@
-# Commands & Permissions / 命令与权限
+# Commands & Permissions
 
-<div align="center">
-
-[**[ 🇺🇸 English Guide ]**](#english-commands) | [**[ 🇨🇳 中文命令 ]**](#中文命令)
-
-</div>
+[English](#english-guide) · [中文](#中文指南)
 
 ---
 
 <a id="english-commands"></a>
+<a id="english-guide"></a>
 
-## 🇺🇸 English Guide
+## English Guide
 
-Most features in ContactQuests are accessed via the Quest UI or items, but several commands are provided for team management, debugging, and server administration.
+> **Version**: ContactQuests `2.1.5-1.21.1` (Minecraft 1.21.1 NeoForge)
 
-### 👤 Player Commands
+### Permissions & Arguments
 
-*These commands are available to all players.*
+Regular players do not need commands: click the Team Mailbox Binder button in the Quest sidebar to get a binder, and use the Quest UI for normal gameplay. Entering any `/contactquests` command requires **OP 2** permission.
 
-* `/contactquests get_binder_internal`
-* **Description**: Gives you a **Team Mailbox Binder**. Usually triggered by clicking the button in the Quest sidebar, but can be typed manually if needed.
+- `<npc>` / `<tag>`: Wrap in double quotes (`"..."`) if the name contains spaces.
+- `<player>`: A single online player name or a single-player selector (such as `@s` or `@p`).
+- `<quest_id>`: Hexadecimal string without the `0x` prefix.
+- `<count>`: Integer `>= 0`.
 
+### Command Reference
 
+| Command | Scope & Execution | Effect & Notes |
+| --- | --- | --- |
+| `/contactquests get_binder_internal` | Executor (run by a player; not from console) | Gives the executor a Team Mailbox Binder. Regular players should use the Quest sidebar button instead. |
+| `/contactquests open <quest_id>` | Executor (run by a player; not from console) | Opens the Quest UI for the given hex ID (no `0x` prefix). Only opens the UI; does not complete, unlock, or bypass quest conditions. |
+| `/contactquests admin givebinder <player>` | Single online player | Gives a Team Mailbox Binder to the specified online player. |
+| `/contactquests admin setcount <npc> <count> [player]` | Per player / per NPC (not shared by team) | Sets the interaction count (`>= 0`). Modifies the executor (run by a player; not from console) if `player` is omitted, or the specified online player. |
+| `/contactquests admin getcount <npc> [player]` | Known issue | Has a query issue in public release `2.1.5-1.21.1` and cannot be used properly. |
+| `/contactquests admin removedata <npc> [player]` | Current dimension / online player | Without `player`: clears interaction counts and saved items for all players for that NPC in the **current dimension**. With `player`: clears only that online player's data. **Saved items are lost.** Does not affect `npc_config.json`, mailboxes, or team tags. |
+| `/contactquests admin removedRedundantNPC` | Config file (`npc_config.json`) | Exact casing (`removedRedundantNPC`). Removes entries from `npc_config.json` that are not referenced by the current quest/reward index and saves the file. Back up `npc_config.json` first; does not guarantee keeping scripted NPCs or clear saved items. |
+| `/contactquests admin tags view <player>` | Target online player's current team | Lists all ContactQuests tags on the specified online player's current team (team-wide, not personal). |
+| `/contactquests admin tags add <player> <tag>` | Target online player's current team | Adds a tag to the specified online player's current team (team-wide, not personal). |
+| `/contactquests admin tags remove <player> <tag>` | Target online player's current team | Removes a tag from the specified online player's current team (team-wide, not personal). |
 
-### 🛡️ Admin Commands
+### Examples
 
-*Requires Permission Level 2 (OP / Cheats Enabled).*
+```text
+# Give a Team Mailbox Binder to an online player
+/contactquests admin givebinder Steve
 
-#### 🔧 NPC Data Management
+# Set an online player's interaction count with "QuestNPC" to 3
+/contactquests admin setcount "QuestNPC" 3 Steve
 
-Used to debug NPC interaction logic (e.g., reset a player's "annoyance" level with an NPC).
+# Add a tag to an online player's current team
+/contactquests admin tags add Steve clue_secret_door
+```
 
-* `/contactquests admin getcount <npc_name> [player]`
-* **Description**: Check the current interaction count (how many times wrong/extra items were sent) for a specific NPC.
-* **Example**: `/contactquests admin getcount QuestNPC @s`
+### Known Limitations
 
+- `/contactquests admin getcount` has a query issue in public release `2.1.5-1.21.1` and cannot be used properly.
+- There is no `/contactquests reload` command and no dedicated `unbind` command in this release.
+- `/contactquests admin removedRedundantNPC` only checks the current quest and reward index without scanning world entities, so scripted NPCs are not guaranteed to be kept; always back up `npc_config.json` beforehand.
 
-* `/contactquests admin setcount <npc_name> <count> [player]`
-* **Description**: Manually set the interaction count. Useful for testing specific `errorSolve` stages defined in `npc_config.json`.
-* **Example**: `/contactquests admin setcount QuestNPC 10 NightFrost` (Forces the NPC to react as if the player failed 10 times).
+### Related Pages
 
-
-* `/contactquests admin removedata <npc_name> [player]`
-* **Description**: Clears cached data for an NPC.
-* **Usage**:
-* `... <npc_name>`: Clears data for **ALL** players (Global reset for that NPC).
-* `... <npc_name> <player>`: Clears data only for the specified player.
-
-
-* **Effect**: Any items currently "Saved" (confiscated) by this NPC for the target will be lost/reset.
-
-
-
-#### 🏷️ Tag Management
-
-Manage hidden "Unlock Tags" for FTB Teams manually.
-
-* `/contactquests admin tags view <player>`
-* **Description**: Lists all ContactQuests tags currently held by the player's team.
-
-
-* `/contactquests admin tags add <player> <tag_id>`
-* **Description**: Manually grants a tag to the player's team.
-* **Example**: `/contactquests admin tags add Dev clue_secret_door`
-
-
-* `/contactquests admin tags remove <player> <tag_id>`
-* **Description**: Removes a specific tag from the player's team.
-
-
-
-#### ⚙️ Config Maintenance
-
-* `/contactquests admin removedRedundantNPC`
-* **Description**: Scans your active Quests and `npc_config.json`.
-* **Action**: Removes configuration entries for NPCs that no longer exist in any active quest or reward. Helps clean up the config file after deleting quests.
-
-
-
-#### 🛠️ Utility
-
-* `/contactquests admin givebinder <player>`
-* **Description**: Forcefully gives a Team Mailbox Binder to a specific player.
-
-
-* `/contactquests open <quest_id>`
-* **Description**: Forcefully opens the Quest Detail UI for a specific Quest ID (Hex String).
-
-
+- [Getting Started](https://github.com/NightFrost42/ContactQuests/wiki/Getting-Started---%E5%BF%AB%E9%80%9F%E5%85%A5%E9%97%A8#english-guide)
+- [NPC Interaction Config](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#english-guide)
 
 ---
 
 <a id="中文命令"></a>
+<a id="中文指南"></a>
 
-## 🇨🇳 中文命令指南
+## 中文指南
 
-大多数 ContactQuests 的功能都可以通过任务界面或物品直接使用，但模组也提供了一系列命令用于团队管理、调试以及服务器维护。
+> **适用版本**：ContactQuests 公开版 `2.1.5-1.21.1`（Minecraft 1.21.1 NeoForge）
 
-### 👤 玩家命令
+### 权限与参数说明
 
-*所有玩家均可使用。*
+普通玩家用任务侧边栏按钮即可获取团队邮箱绑定器，日常游玩无需输入命令；输入 `/contactquests` 命令需 **OP 2** 权限。
 
-* `/contactquests get_binder_internal`
-* **说明**：给予玩家一个 **团队邮箱绑定器**。通常点击任务界面侧边栏的按钮会自动执行此命令，但你也可以手动输入。
+- `<npc>` / `<tag>`：名称含空格时必须用双引号（`"..."`）括起。
+- `<player>`：单个在线玩家名称或单人选择器（如 `@s`、`@p`）。
+- `<quest_id>`：无 `0x` 前缀的十六进制字符串。
+- `<count>`：大于等于 `0` 的整数。
 
+### 命令参考表
 
+| 命令 | 作用范围与执行方式 | 说明与注意事项 |
+| --- | --- | --- |
+| `/contactquests get_binder_internal` | 执行者（由玩家执行，控制台不能直接使用） | 给予执行者一个团队邮箱绑定器。普通玩家请直接点击任务侧边栏按钮获取。 |
+| `/contactquests open <quest_id>` | 执行者（由玩家执行，控制台不能直接使用） | 打开指定十六进制 ID（无 `0x` 前缀）的任务界面。仅打开界面，不会完成、解锁或绕过任务条件。 |
+| `/contactquests admin givebinder <player>` | 单个在线玩家 | 给予指定在线玩家一个团队邮箱绑定器。 |
+| `/contactquests admin setcount <npc> <count> [player]` | 按玩家与 NPC 独立记录（不队伍共用） | 设置交互计数（`>= 0`）。省略 `player` 时修改执行者（由玩家执行，控制台不能直接使用）；指定时修改该在线玩家。 |
+| `/contactquests admin getcount <npc> [player]` | 已知故障 | 公开版存在查询故障，不能正常使用。 |
+| `/contactquests admin removedata <npc> [player]` | 当前维度 / 指定在线玩家 | 无目标 `player`：清除**当前维度**该 NPC 下所有玩家的计数与暂存物品。有目标 `player`：仅清除该在线玩家的对应数据。**暂存物品会丢失**；不会影响 `npc_config.json`、邮箱或队伍标签。 |
+| `/contactquests admin removedRedundantNPC` | 配置文件（`npc_config.json`） | 注意大小写（`removedRedundantNPC`）。删除 `npc_config.json` 中未被当前任务或奖励引用的无引用项并保存。操作前需要备份；不保证保留脚本 NPC，也不会清除暂存物品。 |
+| `/contactquests admin tags view <player>` | 指定在线玩家的当前队伍 | 查看指定在线玩家当前队伍的 ContactQuests 标签（作用于整个队伍，非个人）。 |
+| `/contactquests admin tags add <player> <tag>` | 指定在线玩家的当前队伍 | 为指定在线玩家当前队伍添加标签（作用于整个队伍，非个人）。 |
+| `/contactquests admin tags remove <player> <tag>` | 指定在线玩家的当前队伍 | 从指定在线玩家当前队伍移除标签（作用于整个队伍，非个人）。 |
 
-### 🛡️ 管理员命令
+### 常用示例
 
-*需要权限等级 2 (OP / 开启作弊)。*
+```text
+# 给在线玩家发放团队邮箱绑定器
+/contactquests admin givebinder Steve
 
-#### 🔧 NPC 数据管理
+# 将在线玩家在 "QuestNPC" 处的交互计数设为 3
+/contactquests admin setcount "QuestNPC" 3 Steve
 
-用于调试 NPC 的交互逻辑（例如重置玩家在某个 NPC 处的“厌烦/错误”计数）。
+# 为在线玩家当前队伍添加标签
+/contactquests admin tags add Steve clue_secret_door
+```
 
-* `/contactquests admin getcount <npc_name> [player]`
-* **说明**：查询指定 NPC 的当前交互计数（玩家累计寄错/多寄物品的次数）。
-* **示例**：`/contactquests admin getcount QuestNPC @s`
+### 已知限制
 
+- `/contactquests admin getcount` 在公开版 `2.1.5-1.21.1` 中存在查询故障，不能正常使用。
+- 公开版没有专用的 `reload` 命令，也没有专用的解绑命令。
+- `/contactquests admin removedRedundantNPC` 仅依据当前任务和奖励索引删减配置，不会扫描世界实体，不保证保留脚本 NPC；运行前请先备份 `npc_config.json`。
 
-* `/contactquests admin setcount <npc_name> <count> [player]`
-* **说明**：手动修改交互计数。用于测试 `npc_config.json` 中定义的不同阶段反馈。
-* **示例**：`/contactquests admin setcount QuestNPC 10 NightFrost` (强制让 NPC 认为该玩家已经捣乱了 10 次)。
+### 相关页面
 
-
-* `/contactquests admin removedata <npc_name> [player]`
-* **说明**：清除 NPC 的缓存数据。
-* **用法**：
-* `... <npc_name>`: 清除 **所有** 玩家在该 NPC 处的数据（全局重置）。
-* `... <npc_name> <player>`: 仅清除指定玩家的数据。
-
-
-* **效果**：该 NPC 当前“暂存 (Saved)”（即没收但未退还）的所有物品将被清除/重置。
-
-
-
-#### 🏷️ 标签 (Tag) 管理
-
-手动管理 FTB 队伍的隐藏“解锁标签 (Unlock Tags)”。
-
-* `/contactquests admin tags view <player>`
-* **说明**：列出该玩家所属队伍目前拥有的所有 ContactQuests 标签。
-
-
-* `/contactquests admin tags add <player> <tag_id>`
-* **说明**：手动给玩家队伍添加一个标签。
-* **示例**：`/contactquests admin tags add Dev clue_secret_door`
-
-
-* `/contactquests admin tags remove <player> <tag_id>`
-* **说明**：从玩家队伍中移除指定的标签。
-
-
-
-#### ⚙️ 配置维护
-
-* `/contactquests admin removedRedundantNPC`
-* **说明**：扫描当前所有活跃的任务和 `npc_config.json`。
-* **作用**：自动清理那些在任务或奖励中不再存在的 NPC 配置条目。当你删除了大量旧任务后，可用此命令为配置文件“瘦身”。
-
-
-
-#### 🛠️ 实用工具
-
-* `/contactquests admin givebinder <player>`
-* **说明**：强制给予指定玩家一个团队邮箱绑定器。
-
-
-* `/contactquests open <quest_id>`
-* **说明**：强制打开指定任务 ID（十六进制字符串）的任务详情界面。这是为您编写的 **命令与权限 (Commands & Permissions)** Wiki 页面。
+- [快速入门](https://github.com/NightFrost42/ContactQuests/wiki/Getting-Started---%E5%BF%AB%E9%80%9F%E5%85%A5%E9%97%A8#中文指南)
+- [NPC 交互配置](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#中文配置)
