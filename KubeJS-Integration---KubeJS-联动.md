@@ -8,14 +8,14 @@
 
 ## English Guide
 
-Applies to ContactQuests `2.1.5-1.21.1` (Minecraft `1.21.1` NeoForge). KubeJS integration is optional.
+Applies to ContactQuests `2.1.6-1.21.1` (Minecraft `1.21.1` NeoForge). KubeJS integration is optional—the mod runs standalone without KubeJS installed.
 
 ### Script Setup & Object IDs
 
 * **Script location**: Place scripts in `kubejs/server_scripts/` (for example, `kubejs/server_scripts/contactquests.js`).
-* **Global object & events**: `ContactQuests` is bound globally—do **not** use `Java.loadClass`. Two custom events are provided: `ContactEvents.mailReceived` and `ContactEvents.registerReplacers`.
-* **Startup / world setup**: Use `ServerEvents.loaded` with `event.server.overworld()` when registering scripted NPCs or applying saved quest edits.
-* **Object IDs**: In the FTB Quests editor, right-click the **specific Quest, Task, or Reward** you want to edit and copy its ID. Pass the ID as a **hex string** (e.g., `"5A3B1C2D3E4F0001"`) to avoid JavaScript integer precision loss (`parseId` tries hex first, then decimal).
+* **Global object & events**: `ContactQuests` is bound globally—do **not** use `Java.loadClass`. Five server events live on `ContactEvents`: `mailReceived`, `registerReplacers`, `tagUnlocked`, `mutexChanged`, and `scriptBlockChanged`.
+* **Startup / world setup**: Use `ServerEvents.loaded` with `event.server.overworld()` when registering scripted NPCs or building persistent quest graphs.
+* **Object IDs**: Pass IDs as **full 16-char hexadecimal strings** (`String(obj.codeString)`, e.g., `"60A3B1C2D3E40001"`) to avoid JS double-precision loss (`parseId` tries hex first, then decimal). Persistent graph creation functions also accept lowercase **stable string keys** (e.g., `"pack:chapter/intro"`) so repeated calls are idempotent and return the same FTB object ID.
 
 ### Quick-Start Example: Handling Incoming NPC Mail
 
@@ -46,91 +46,133 @@ ContactEvents.mailReceived(event => {
 })
 ```
 
-* Set `autoFill` to `true` for standalone scripted NPCs so the Postbox target list can select and route to them; `autoFill: false` only hides autocomplete entries, does not act as permission control, and does not guarantee a script-only NPC enters the Postbox routing path.
-* This is a minimal demo: sending another matching postcard grants the reward again, and it does not automatically complete a quest task.
-
 ### API Reference
 
 #### 1. Event: `ContactEvents.mailReceived`
 
-Fires on the mod's Postbox NPC handling path (not for arbitrary player-to-player mail). Normal NPC mail fires this event before default task matching and leftover handling—even if a quest delivery countdown is configured. Only mail entering the delayed KubeJS NPC branch is queued first and triggers the event when the timer expires (whether a delay actually occurs also depends on delivery toggle settings and Ender mail status). If the sender is offline when a delayed queue entry expires, the entry is removed without firing the event.
+Fires on the mod's Postbox NPC handling path (not for arbitrary player-to-player mail). Normal NPC mail fires this event before default task matching and leftover handling—even if a quest delivery countdown is configured. Mail entering the delayed KubeJS NPC branch is queued first and fires the event when the timer expires (if the sender is offline at expiry, the queue entry is removed without firing).
 
 | Member | Type | Description |
 | --- | --- | --- |
 | `event.player` | `ServerPlayer` | Player who sent the mail. |
 | `event.recipient` | `String` | Target NPC recipient name. |
-| `event.items` | `List<ItemStack>` | Mail items passed to the handler (see notes below). |
+| `event.items` | `List<ItemStack>` | Unpacked items for parcels, or the mail item itself for postcards/red packets. Check `size() === 0` first. |
 | `event.isPostcard` | `boolean` | `true` if the mail is a postcard. |
 | `event.getMailType(stack)` | `String` | Returns `'postcard'`, `'red_packet'`, `'parcel'`, or `'unknown'`. |
 | `event.getContainerContents(stack)` | `List<ItemStack>` | Returns items inside a parcel or red packet stack. |
 | `event.getPostcardText(stack)` | `String` | Returns the text of a postcard. |
 | `event.getPostcardStyle(stack)` | `String` | Returns the style ID of a postcard. |
 | `event.getRedPacketBlessing(stack)` | `String` | Returns the blessing text of a red packet. |
-| `event.intercept()` | `void` | Skips default task matching and leftover/NPC handling so your script takes over. |
+| `event.intercept()` | `void` | Consumes attachments and skips default task matching / leftover handling so your script takes over. |
 
-* **`event.items` contents**: For parcels/letters, `items` is a Java `List<ItemStack>` holding the **unpacked inner items** rather than the outer parcel (`getMailType(event.items.get(0))` returning `'unknown'` is expected). For postcards/red packets, `items` contains the mail item itself. Always check `event.items.size() === 0` before calling `event.items.get(0)`.
-* **`intercept()` consumption**: Calling `event.intercept()` does **not** cancel item removal from the Postbox—attachments are still consumed. Your script is responsible for returning items or giving rewards.
+#### 2. Persistent Quest Graph CRUD (`ContactQuests`)
 
-#### 2. Task & Reward Editing (`ContactQuests`)
+Create, query, update, move, and delete real persistent FTB Quests objects on the server thread (saved immediately to disk and synced to online clients). Creation methods take a lowercase **stable key** (`[a-z0-9][a-z0-9_./:-]{0,127}`): if an object with that key's derived ID already exists, `createChapter` / `createQuest` returns it idempotently without overwriting edits. Invalid or cyclic updates reject atomically.
 
-* **Global** methods modify the currently loaded FTB Quests files. **Saved** methods store overrides in the current world only without changing shared quest configs.
-* Targets must already exist (cannot create quests or chapters). Returns `true` if modified, or usually `false` if unchanged or not found.
-* Pass `null` for nullable fields to keep existing values, and pass **all** positional arguments explicitly in JS rather than relying on Kotlin defaults.
-* Pass integers for `count` and `randomBonus`: internally, task `count` is converted to `Long`, while reward `count` and `randomBonus` are converted to `Int` (decimals are truncated).
-
-| Global Method | Saved Method (Current World) | Parameter Notes |
+| Category | Methods & Parameters | Notes |
 | --- | --- | --- |
-| `editParcelTask(id, item, count, target)` | `editParcelTaskSaved(level, id, item, count, target)` | `id`: Task ID; `item: ItemStack?`, `count: Number?`, `target: String?` |
-| `editRedPacketTask(id, item, count, blessing, target)` | `editRedPacketTaskSaved(level, id, item, count, blessing, target)` | `id`: Task ID; `item: ItemStack?`, `count: Number?`, `blessing/target: String?` |
-| `editPostcardTask(id, style, text, target)` | `editPostcardTaskSaved(level, id, style, text, target)` | `id`: Task ID; `style/text/target: String?` |
-| `editParcelReward(id, item, count, randomBonus, target)` | `editParcelRewardSaved(level, id, item, count, randomBonus, target)` | `id`: Reward ID; `item: ItemStack?`, `count/randomBonus: Number?`, `target: String?` |
-| `editRedPacketReward(id, item, count, blessing, randomBonus, target)` | `editRedPacketRewardSaved(level, id, item, count, blessing, randomBonus, target)` | `id`: Reward ID; `item: ItemStack?`, `count/randomBonus: Number?`, `blessing/target: String?` |
-| `editPostcardReward(id, style, text, sender)` | `editPostcardRewardSaved(level, id, style, text, sender)` | `id`: Reward ID; `style/text/sender: String?` |
+| **Create / Publish** | `createChapter(level, key, titleOrOptions)`<br>`createQuest(level, chapterId, key, titleOrOptions)`<br>`publishQuest(level, chapterId, key, options, tasks, rewards)` | `publishQuest` atomically creates a quest together with child `tasks` & `rewards` arrays (`[{type, data}]`, including inline `table_data` for table/choice rewards). |
+| **Query & List** | `getChapter(level, id)` / `listChapters(level)`<br>`getQuest(level, id)` / `listQuests(level, chapterId)`<br>`getTask(level, id)` / `listTasks(level, questId)`<br>`getReward(level, id)` / `listRewards(level, questId)` | Accepts full hex string IDs (`String(obj.codeString)`). Returns `null` if not found. |
+| **Update & Move** | `updateChapter(level, id, options)`<br>`updateQuest(level, id, options)`<br>`moveQuest(level, id, targetChapterId)` | Updates omitted fields keep their existing values; empty arrays (`[]`) explicitly clear lists like `tags` or `requiredTags`. Rejects dependency cycles atomically. |
+| **Add / Edit / Delete Children** | `addTask(level, questId, key, type, data)` / `updateTask(level, id, nbt)` / `deleteTask(level, id)`<br>`addReward(level, questId, key, type, data)` / `updateReward(level, id, nbt)` / `deleteReward(level, id)`<br>`deleteQuest(level, id)` / `deleteChapter(level, id)` | Deleting a quest/chapter cleans up dangling dependency/mutex references. `updateTask`/`updateReward` also clear conflicting per-world SavedData overrides on the changed fields. |
 
-#### 3. Quest Text Overrides (`ContactQuests`)
+**Supported Chapter/Quest Option Keys** include:
+- **Chapter**: `title`, `subtitle` (array of strings), `locale`, `icon`, `tags`, `customId`, `x`/`order`, `progressionMode` (`"LINEAR"`/`"FLEXIBLE"`), `consumeItems`, `defaultQuestShape`, `defaultQuestSize`, `defaultMinWidth`, `defaultPreset`, `autofocusId`, `disableToast`, `alwaysInvisible`, `defaultHideDependencyLines`, `hideQuestDetailsUntilStartable`, `hideQuestUntilDepsComplete`, `hideQuestUntilDepsVisible`, `hideTextUntilComplete`, `defaultRepeatable`, `requireSequentialTasks`.
+- **Quest**: `title`, `subtitle` (string), `description` (string array), `locale`, `icon`, `tags`, `customId`, `x`, `y`, `shape`, `size`, `iconScale`, `preset`, `guidePage`, `progressionMode`, `requiredTags`, `tagMode` (`"ALL"`/`"ANY"`), `hideWithoutTags`, `mutex`, `mutexMode` (`"ANY"`/`"ALL"`/`"NUMBER"`), `mutexCount`, `hideIfLocked`, `dependencies`, `dependencyRequirement`, `dependencyControlPoints`, and native display/repeat flags (`hideUntilDepsVisible`, `hideUntilDepsComplete`, `hideDetailsUntilStartable`, `hideTextUntilComplete`, `hideDependencyLines`, `hideDependentLines`, `hideLockIcon`, `disableRecipeMod`, `canRepeat`, `repeatCooldown`, `requireSequentialTasks`, `optional`, `invisible`, `invisibleUntilTasks`, `minWidth`, `minRequiredDependencies`, `maxCompletableDependents`, `ignoreRewardBlocking`, `disableToast`).
 
-| Global Method | Saved Method (Current World) | Parameter Notes |
+```javascript
+// Atomic quest publishing example with Postcard Choice reward and inline Reward Table
+ServerEvents.loaded(event => {
+  const level = event.server.overworld()
+  const chapter = ContactQuests.createChapter(level, 'pack:chapters/letters', {
+    title: 'Letters & Parcels',
+    locale: 'en_us'
+  })
+  const quest = ContactQuests.publishQuest(
+    level,
+    String(chapter.codeString),
+    'pack:quests/supply_choice',
+    {
+      title: 'Supply Run',
+      description: ['Mail copper ingots to the Quartermaster, then pick your reward by postcard.'],
+      x: 2, y: 1,
+      requiredTags: ['unlocked_post'],
+      tagMode: 'ANY'
+    },
+    [
+      { type: 'contactquests:parcel_task', data: { item: 'minecraft:copper_ingot', count: 4, TargetAddressee: 'Quartermaster' } }
+    ],
+    [
+      {
+        type: 'contactquests:parcel_choice',
+        data: {
+          target_addressee: 'Quartermaster',
+          hide_contents: true,
+          template_group: 'en_us',
+          option_labels: ['Mining Pack', 'Builder Pack'],
+          table_data: {
+            rewards: [
+              { type: 'ftbquests:item', item: 'minecraft:iron_pickaxe', count: 1, weight: 1 },
+              { type: 'contactquests:parcel', item: 'minecraft:oak_planks', count: 32, weight: 1 }
+            ]
+          }
+        }
+      }
+    ]
+  )
+})
+```
+
+#### 3. Quest State Events (`ContactEvents.tagUnlocked`, `mutexChanged`, `scriptBlockChanged`)
+
+Server events fired whenever team tags, quest mutex lock states, or script blocks transition for a team (`QuestStateEventJS`):
+
+| Property | Type | Description |
 | --- | --- | --- |
-| `editQuestTitle(id, title, locale)` | `editQuestTitleSaved(level, id, title, locale)` | `id`: Quest ID; `title: String?` |
-| `editQuestSubtitle(id, subtitle, locale)` | `editQuestSubtitleSaved(level, id, subtitle, locale)` | `id`: Quest ID; `subtitle: String?` |
-| `editQuestDescription(id, lines, locale)` | `editQuestDescriptionSaved(level, id, lines, locale)` | `id`: Quest ID; `lines: List<String>?` |
-| — | `resetQuestTextSaved(level, id, locale)` | Clears saved title, subtitle, and description overrides for `locale` |
+| `event.kind` | `String` | `"tagUnlocked"`, `"mutexChanged"`, or `"scriptBlockChanged"`. |
+| `event.questId` | `String` | Full 16-char hex Quest ID (for `mutexChanged` / `scriptBlockChanged`). |
+| `event.tag` | `String` | Tag string (for `tagUnlocked`). |
+| `event.teamId` | `String` | FTB Team UUID string. |
+| `event.playerId` / `event.player` | `String?` / `ServerPlayer?` | Acting player if triggered by a player/tool action (nullable for headless mutations). |
+| `event.members` | `List<String>` | Online/member UUID strings. |
+| `event.before` / `event.after` | State snapshot | Exposes `.mutex` and `.scriptBlocked` booleans (plus tag snapshot). |
+| `event.cause` | `String` | Source cause (e.g., `"physical_item"`, `"tag_grant"`, `"npc_tool"`, `"script_block"`, `"native_complete"`). |
+| `event.sequence` | `String` | Monotonic sequence number string. |
 
-* `locale` is a language key (defaults to `"zh_cn"`, though passing `"en_us"` or `"zh_cn"` explicitly is recommended).
-* Saved description arrays from JS may not apply immediately in memory in all cases; after making Saved text edits (such as `editQuestTitleSaved`), rejoin the world to verify display and persistence.
+```javascript
+ContactEvents.tagUnlocked(event => {
+  console.log('[ContactQuests] Team ' + event.teamId + ' unlocked tag ' + event.tag + ' via ' + event.cause)
+})
 
-#### 4. Team & Quest State (`ContactQuests`)
+ContactEvents.mutexChanged(event => {
+  if (!event.before.mutex && event.after.mutex) {
+    console.log('[ContactQuests] Quest ' + event.questId + ' became mutex-locked for team ' + event.teamId)
+  }
+})
+```
+
+#### 4. Existing Task, Reward & Text Overrides (`ContactQuests`)
+
+- **Global** methods edit currently loaded FTB quest files; **Saved** methods store per-world overrides without modifying shared configs. Pass explicit positional arguments (use `null` to retain existing values).
+
+| Category | Global Methods | Saved Methods (Current World) | Notes |
+| --- | --- | --- | --- |
+| **Tasks** | `editParcelTask(id, item, count, target)`<br>`editRedPacketTask(id, item, count, blessing, target)`<br>`editPostcardTask(id, style, text, target)` | `editParcelTaskSaved(level, id, item, count, target)`<br>`editRedPacketTaskSaved(level, id, item, count, blessing, target)`<br>`editPostcardTaskSaved(level, id, style, text, target)` | `count` converted to `Long`. |
+| **Rewards** | `editParcelReward(id, item, count, randomBonus, target)`<br>`editRedPacketReward(id, item, count, blessing, randomBonus, target)`<br>`editPostcardReward(id, style, text, sender)` | `editParcelRewardSaved(level, id, item, count, randomBonus, target)`<br>`editRedPacketRewardSaved(level, id, item, count, blessing, randomBonus, target)`<br>`editPostcardRewardSaved(level, id, style, text, sender)` | `count` & `randomBonus` converted to `Int`. |
+| **Text** | `editQuestTitle(id, title, locale)`<br>`editQuestSubtitle(id, subtitle, locale)`<br>`editQuestDescription(id, lines, locale)` | `editQuestTitleSaved(level, id, title, locale)`<br>`editQuestSubtitleSaved(level, id, subtitle, locale)`<br>`editQuestDescriptionSaved(level, id, lines, locale)`<br>`resetQuestTextSaved(level, id, locale)` | Explicitly pass `"en_us"` or `"zh_cn"` as `locale`. |
+
+#### 5. Team, Quest State, NPC Config, Stash & Mail (`ContactQuests`)
 
 | Method | Description |
 | --- | --- |
-| `getData(player)` | Returns `TeamData` for `player` (may error if the player has no team). |
-| `forceQuest(team, id)` / `unforceQuest(team, id)` | Force-unlocks a quest or removes forced state for `team` (Quest ID). |
-| `blockQuest(team, id)` / `unblockQuest(team, id)` | Blocks or unblocks quest availability for `team`. |
-| `resetQuestState(team, id)` | Clears both forced and blocked states for `team`. |
-| `addTag(team, tag)` / `removeTag(team, tag)` | Adds or removes a string tag on `team`. |
-| `hasTag(team, tag)` / `getTags(team)` | Returns `boolean` or the team's tag collection. |
-
-These state methods affect quest eligibility/dependency checks for the target team; they do not complete quests or claim rewards, and are not guaranteed to override all FTB Quests visibility conditions.
-
-#### 5. NPC Config, Stash & Mail Sending (`ContactQuests`)
-
-| Method | Description |
-| --- | --- |
-| `setNpcConfig(level, name, deliveryTime, autoFill)` | Registers or updates a per-world scripted NPC (`deliveryTime` in ticks). `autoFill` only controls Postbox address autocomplete, not permissions. |
-| `updateNpcDeliveryTime(level, name, ticks)` | Updates delivery delay in ticks for a scripted NPC. |
-| `updateNpcAutoFill(level, name, autoFill)` | Updates address autocomplete visibility for a scripted NPC. |
-| `removeNpcConfig(level, name)` / `clearNpcConfigs(level)` | Removes one or all per-world scripted NPC configs. |
-| `setTriggerCount(player, npcName, count)` | Sets the player's trigger count for an NPC. |
-| `getNpcStash(player, npcName)` | Returns the player's `List<ItemStack>` stash for that NPC. |
-| `setNpcStash(player, npcName, items)` | Replaces the player's NPC stash (`items: List<ItemStack>`). |
-| `addToNpcStash(player, npcName, items)` | Appends items to the player's NPC stash without incrementing trigger count or sending a reply. |
-| `clearNpcStash(player, npcName)` | Clears the player's stash for that NPC. |
-| `sendMail(player, sender, item, isEnder)` | Sends one `ItemStack` to the **mailbox bound to `player`'s current team** via reward delivery (grouped by sender/`isEnder`, may merge or split). |
-| `sendParcel(player, sender, items, isEnder)` | Sends `List<ItemStack>` to the player's current team mailbox with the same delivery, grouping, and splitting behavior. |
-| `createRedPacket(sender, blessing, item)` | Creates a red packet `ItemStack` without sending it. |
-| `createPostcard(sender, text, unlockTags, style, isEnder)` | Creates a postcard `ItemStack` without sending it. Right-clicking it in the main hand grants `unlockTags` (`List<String>`) to the player's current team. |
-
-`isEnder = true` skips the delivery countdown, but still requires server processing, a valid bound team mailbox, and available space (failed deliveries retry), so it does not guarantee instant delivery.
+| `getData(player)` / `openQuest(player, questId)` | Gets `TeamData` for `player`, or sends packet to open Quest UI at `questId`. |
+| `forceQuest(team, id)` / `unforceQuest(team, id)` | Force-unlocks or unforces a quest for `team` (bypasses tag/mutex/dep locks while forced). |
+| `blockQuest(team, id)` / `unblockQuest(team, id)` / `resetQuestState(team, id)` | Blocks, unblocks, or clears both forced & blocked states for `team`. |
+| `addTag(team, tag)` / `removeTag(team, tag)` / `hasTag(team, tag)` / `getTags(team)` | Adds, removes, checks, or lists team unlock tags. |
+| `setNpcConfig(level, name, deliveryTime, autoFill)` / `updateNpcDeliveryTime(level, name, ticks)` / `updateNpcAutoFill(level, name, autoFill)` / `removeNpcConfig(level, name)` / `clearNpcConfigs(level)` | Registers/updates/clears per-world scripted NPC recipients and delivery delays. |
+| `setTriggerCount(player, npcName, count)` / `getNpcStash(player, npcName)` / `setNpcStash(player, npcName, items)` / `addToNpcStash(player, npcName, items)` / `clearNpcStash(player, npcName)` | Reads or manipulates player NPC error counters and stashed items. |
+| `sendMail(player, sender, item, isEnder)` / `sendParcel(player, sender, items, isEnder)` | Sends mail to `player`'s team Mailbox (`isEnder = true` skips countdown). |
+| `createRedPacket(sender, blessing, item)` / `createPostcard(sender, text, unlockTags, style, isEnder)` | Constructs mail `ItemStack` objects without sending immediately. |
 
 #### 6. Event: `ContactEvents.registerReplacers`
 
@@ -140,21 +182,12 @@ These state methods affect quest eligibility/dependency checks for the target te
 | `event.registerRedPacketTask(key, (player, team) => string)` | Registers a dynamic placeholder for red packet task matching. |
 | `event.registerPostcardReward((text, player) => string)` | Processes postcard reward text before sending. |
 | `event.registerRedPacketReward((text, player) => string)` | Processes red packet reward blessing text before sending. |
-| `event.registerNpcReply((text, context) => string \| null)` | Processes NPC reply text (`context` has `player`, `name`, `triggerCount`, `itemStacks`). Returning `null` invalidates that candidate so another is chosen. |
-
-Built-in task placeholders include `<player_name>`, `<team_name>`, and `<team_size>`. For built-in NPC placeholders, see [NPC Interaction Config](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#english-guide).
+| `event.registerNpcReply((text, context) => string \| null)` | Processes NPC reply text (`context` has `player`, `name`, `triggerCount`, `itemStacks`). Returning `null` invalidates that candidate. |
 
 ```javascript
 ContactEvents.registerReplacers(event => {
-  // Demo custom task placeholder: matches the player's profile name
-  event.registerPostcardTask('<author>', (player, team) => {
-    return String(player.getGameProfile().getName())
-  })
-
-  // Demo reward replacer: fills a custom <author> token in postcard rewards
-  event.registerPostcardReward((text, player) => {
-    return String(text).replace('<author>', String(player.getGameProfile().getName()))
-  })
+  event.registerPostcardTask('<author>', (player, team) => String(player.getGameProfile().getName()))
+  event.registerPostcardReward((text, player) => String(text).replace('<author>', String(player.getGameProfile().getName())))
 })
 ```
 
@@ -170,14 +203,14 @@ ContactEvents.registerReplacers(event => {
 
 ## 中文指南
 
-适用于 ContactQuests `2.1.5-1.21.1`（Minecraft `1.21.1` NeoForge），KubeJS 为可选联动依赖。
+适用于 ContactQuests `2.1.6-1.21.1`（Minecraft `1.21.1` NeoForge）。KubeJS 为可选联动依赖，未安装 KubeJS 时模组仍可完整独立运行。
 
 ### 脚本位置与对象 ID 获取
 
 * **脚本目录**：将脚本放在 `kubejs/server_scripts/` 下（例如 `kubejs/server_scripts/contactquests.js`）。
-* **全局对象与事件**：全局对象 `ContactQuests` 已自动绑定，**不需要** `Java.loadClass`。模组提供两个事件：`ContactEvents.mailReceived` 与 `ContactEvents.registerReplacers`。
-* **初始化与加载时修改**：可通过 `ServerEvents.loaded` 配合 `event.server.overworld()` 注册世界级 NPC 或修改已有对象。
-* **对象 ID**：在 FTB Quests 编辑器中右键你要操作的 **Task、Reward 或 Quest** 复制其 ID（操作哪个对象就传哪个对象的 ID）。建议使用十六进制字符串（例如 `"5A3B1C2D3E4F0001"`）避免 JS 大整数精度丢失（`parseId` 会先按十六进制解析，再尝试十进制）。
+* **全局对象与事件**：全局对象 `ContactQuests` 已自动绑定，**不需要** `Java.loadClass`。`ContactEvents` 提供五个服务端事件：`mailReceived`、`registerReplacers`、`tagUnlocked`、`mutexChanged` 与 `scriptBlockChanged`。
+* **加载时机**：可通过 `ServerEvents.loaded` 配合 `event.server.overworld()` 注册世界级 NPC、创建持久化任务图谱或应用覆盖。
+* **对象 ID**：请使用完整 16 位十六进制字符串（`String(obj.codeString)`，例如 `"60A3B1C2D3E40001"`）避免 JS 大整数精度丢失（`parseId` 先按十六进制解析，再尝试十进制）。图谱创建方法接受小写**稳定字符串键名**（如 `"pack:chapter/intro"`），重复调用同一键名具备幂等性。
 
 ### 起步示例：处理发往 NPC 的邮件
 
@@ -208,115 +241,144 @@ ContactEvents.mailReceived(event => {
 })
 ```
 
-* 仅通过脚本注册的独立 NPC 建议将 `autoFill` 设为 `true`，确保邮筒可选择并路由到该收件人；`autoFill: false` 仅隐藏补全项，不构成权限控制，也无法保证独立脚本 NPC 进入邮筒接收路径。
-* 上述代码仅作演示：重复寄出同条件明信片会重复发放奖励，不会防刷，也不会自动完成某个 Task。
-
 ### API 参考
 
 #### 1. 事件：`ContactEvents.mailReceived`
 
-该事件触发于本模组从 Postbox 邮筒发往 NPC 的处理路径，**并非**所有任意玩家之间的邮件。普通 NPC 入件即使配置了任务配送倒计时，也会在该路径上先触发事件，再执行默认任务匹配与余物逻辑；只有走延迟 KubeJS NPC 分支的入件才会先进入队列、并在到期时派发事件（是否实际产生延迟还会受配送开关和 Ender 邮件状态影响）。若延迟队列到期时发件玩家离线，该队列项会被移除且不触发事件。
+该事件触发于本模组从邮筒发往 NPC 的处理路径（并非所有任意玩家之间的邮件）。延迟队列中的 KubeJS NPC 若到期时发件玩家离线，会清理队列项而不触发事件。
 
 | 属性/方法 | 类型 | 说明 |
 | --- | --- | --- |
 | `event.player` | `ServerPlayer` | 发件玩家。 |
 | `event.recipient` | `String` | NPC 收件名称。 |
-| `event.items` | `List<ItemStack>` | 传入事件的物品列表（见下方说明）。 |
+| `event.items` | `List<ItemStack>` | 包裹类为解包后的内部物品列表，明信片/红包为邮件物品本身。访问 `get(0)` 前请先检查 `size() === 0`。 |
 | `event.isPostcard` | `boolean` | 是否为明信片。 |
-| `event.getMailType(stack)` | `String` | 返回物品类型：`'postcard'`、`'red_packet'`、`'parcel'` 或 `'unknown'`。 |
+| `event.getMailType(stack)` | `String` | 返回 `'postcard'`、`'red_packet'`、`'parcel'` 或 `'unknown'`。 |
 | `event.getContainerContents(stack)` | `List<ItemStack>` | 获取包裹或红包容器内的物品列表。 |
 | `event.getPostcardText(stack)` | `String` | 获取明信片正文内容。 |
 | `event.getPostcardStyle(stack)` | `String` | 获取明信片样式 ID。 |
 | `event.getRedPacketBlessing(stack)` | `String` | 获取红包祝福语。 |
-| `event.intercept()` | `void` | 标记为脚本接管，跳过默认任务匹配与余物/NPC 处理逻辑。 |
+| `event.intercept()` | `void` | 标记脚本接管并消耗附件，跳过默认任务匹配与余物/NPC 处理。 |
 
-* **`event.items` 的内容差异**：`event.items` 为 Java `List<ItemStack>`。对于包裹/信件（Parcel/Letter），`items` 是**解包后的内部物品列表**，而不是外层包裹本身（因此对普通内部物品调用 `getMailType(event.items.get(0))` 返回 `'unknown'` 属于正常现象）。对于明信片/红包，列表中包含该邮件物品本身。调用 `event.items.get(0)` 前请先检查 `event.items.size() === 0`。
-* **`intercept()` 的物品消耗**：`event.intercept()` 不会免费退回邮筒里的物品——发件附件仍会从邮筒消耗/移除，需由脚本负责发放回报或返还物品。
+#### 2. 持久化任务图谱 CRUD API（`ContactQuests`）
 
-#### 2. 任务与奖励修改（`ContactQuests`）
+可在服务端主线程直接持久化创建、查询、更新、移动并删除真实 FTB Quests 章节、任务、子任务与奖励（写盘并同步至在线客户端）。创建函数接收稳定小写键名（`[a-z0-9][a-z0-9_./:-]{0,127}`）；同一键名重复调用 `createChapter` / `createQuest` 会幂等返回原对象，不会覆盖已有修改；非法数量或依赖环会被原子拒绝。
 
-* **Global（无 `Saved` 后缀）**方法修改当前加载的 FTB 任务文件；**Saved** 方法仅写入当前世界的 overrides，不会改动共享任务配置。
-* 只能修改已存在的 Task 或 Reward，不能创建 Quest 或 Chapter。发生修改返回 `true`，无变化或找不到目标通常返回 `false`。
-* 可空字段可传 `null` 保留原值；JS 跨 Java 调用请**显式传入所有位置参数**，不要依赖 Kotlin 默认参数。
-* `count` 与 `randomBonus` 建议传入整数：内部会将任务 `count` 转为 `Long`，将奖励 `count` 与 `randomBonus` 转为 `Int`，传入小数会被截断。
-
-| Global 方法 | Saved 方法（仅当前世界） | 参数说明 |
+| 类别 | 方法签名 | 说明 |
 | --- | --- | --- |
-| `editParcelTask(id, item, count, target)` | `editParcelTaskSaved(level, id, item, count, target)` | `id` 为 Task ID；`item: ItemStack?`、`count: Number?`、`target: String?` |
-| `editRedPacketTask(id, item, count, blessing, target)` | `editRedPacketTaskSaved(level, id, item, count, blessing, target)` | `id` 为 Task ID；`item: ItemStack?`、`count: Number?`、`blessing/target: String?` |
-| `editPostcardTask(id, style, text, target)` | `editPostcardTaskSaved(level, id, style, text, target)` | `id` 为 Task ID；`style/text/target: String?` |
-| `editParcelReward(id, item, count, randomBonus, target)` | `editParcelRewardSaved(level, id, item, count, randomBonus, target)` | `id` 为 Reward ID；`item: ItemStack?`、`count/randomBonus: Number?`、`target: String?` |
-| `editRedPacketReward(id, item, count, blessing, randomBonus, target)` | `editRedPacketRewardSaved(level, id, item, count, blessing, randomBonus, target)` | `id` 为 Reward ID；`item: ItemStack?`、`count/randomBonus: Number?`、`blessing/target: String?` |
-| `editPostcardReward(id, style, text, sender)` | `editPostcardRewardSaved(level, id, style, text, sender)` | `id` 为 Reward ID；`style/text/sender: String?` |
+| **创建与原子发布** | `createChapter(level, key, titleOrOptions)`<br>`createQuest(level, chapterId, key, titleOrOptions)`<br>`publishQuest(level, chapterId, key, options, tasks, rewards)` | `publishQuest` 原子构建整条任务，同时写入 `tasks` 与 `rewards` 数组（`[{type, data}]`，支持内联 `table_data` 奖励表）。 |
+| **查询与枚举** | `getChapter(level, id)` / `listChapters(level)`<br>`getQuest(level, id)` / `listQuests(level, chapterId)`<br>`getTask(level, id)` / `listTasks(level, questId)`<br>`getReward(level, id)` / `listRewards(level, questId)` | 传入 `String(obj.codeString)` 十六进制 ID，找不到返回 `null`。 |
+| **更新与迁移** | `updateChapter(level, id, options)`<br>`updateQuest(level, id, options)`<br>`moveQuest(level, id, targetChapterId)` | 省略的字段保留原值；传入空数组 `[]` 会清空对应列表（如 `tags`）。依赖环或越界数值会原子拒绝。 |
+| **子项与删除** | `addTask(level, questId, key, type, data)` / `updateTask(level, id, nbt)` / `deleteTask(level, id)`<br>`addReward(level, questId, key, type, data)` / `updateReward(level, id, nbt)` / `deleteReward(level, id)`<br>`deleteQuest(level, id)` / `deleteChapter(level, id)` | 删除任务或章节时会自动清理悬空前置与互斥引用；更新任务/奖励时同步清除冲突的按存档 SavedData 覆盖。 |
 
-#### 3. 任务文本覆盖（`ContactQuests`）
+```javascript
+// 使用 publishQuest 原子创建包含“明信片选择奖励 + 隐藏奖励内容”的任务示例
+ServerEvents.loaded(event => {
+  const level = event.server.overworld()
+  const chapter = ContactQuests.createChapter(level, 'pack:chapters/letters', {
+    title: '鸿雁传书',
+    locale: 'zh_cn'
+  })
+  const quest = ContactQuests.publishQuest(
+    level,
+    String(chapter.codeString),
+    'pack:quests/supply_choice',
+    {
+      title: '物资筹措',
+      description: ['请向后勤官寄送 4 个铜锭，随后可自选一项谢礼。'],
+      x: 2, y: 1,
+      requiredTags: ['unlocked_post'],
+      tagMode: 'ANY'
+    },
+    [
+      { type: 'contactquests:parcel_task', data: { item: 'minecraft:copper_ingot', count: 4, TargetAddressee: '后勤官' } }
+    ],
+    [
+      {
+        type: 'contactquests:parcel_choice',
+        data: {
+          target_addressee: '后勤官',
+          hide_contents: true,
+          template_group: 'default',
+          option_labels: ['采矿补给箱', '建筑木料组'],
+          table_data: {
+            rewards: [
+              { type: 'ftbquests:item', item: 'minecraft:iron_pickaxe', count: 1, weight: 1 },
+              { type: 'contactquests:parcel', item: 'minecraft:oak_planks', count: 32, weight: 1 }
+            ]
+          }
+        }
+      }
+    ]
+  )
+})
+```
 
-| Global 方法 | Saved 方法（仅当前世界） | 参数说明 |
+#### 3. 状态变更事件（`ContactEvents.tagUnlocked`、`mutexChanged`、`scriptBlockChanged`）
+
+当队伍标签解锁、任务互斥状态变化或脚本阻塞切换时，服务端会触发对应事件（`QuestStateEventJS`）：
+
+| 属性 | 类型 | 说明 |
 | --- | --- | --- |
-| `editQuestTitle(id, title, locale)` | `editQuestTitleSaved(level, id, title, locale)` | `id` 为 Quest ID；`title: String?` |
-| `editQuestSubtitle(id, subtitle, locale)` | `editQuestSubtitleSaved(level, id, subtitle, locale)` | `id` 为 Quest ID；`subtitle: String?` |
-| `editQuestDescription(id, lines, locale)` | `editQuestDescriptionSaved(level, id, lines, locale)` | `id` 为 Quest ID；`lines: List<String>?` |
-| — | `resetQuestTextSaved(level, id, locale)` | 清除指定 `locale` 下该任务的 Saved 标题/副标题/描述覆盖 |
+| `event.kind` | `String` | `"tagUnlocked"`、`"mutexChanged"` 或 `"scriptBlockChanged"`。 |
+| `event.questId` | `String` | 完整 16 位十六进制 Quest ID。 |
+| `event.tag` | `String` | 解锁或移除的标签字符串（`tagUnlocked`）。 |
+| `event.teamId` | `String` | FTB Teams 队伍 UUID 字符串。 |
+| `event.playerId` / `event.player` | `String?` / `ServerPlayer?` | 触发操作的玩家（无头后台变更时可为 `null`）。 |
+| `event.members` | `List<String>` | 队伍成员 UUID 字符串列表。 |
+| `event.before` / `event.after` | 状态快照 | 提供 `.mutex`、`.scriptBlocked` 布尔状态等变更前后快照。 |
+| `event.cause` | `String` | 触发来源（如 `"physical_item"`、`"tag_grant"`、`"npc_tool"`、`"script_block"`、`"native_complete"`）。 |
+| `event.sequence` | `String` | 单调递增序列号字符串。 |
 
-* `locale` 为语言键（内部默认值为 `"zh_cn"`，建议脚本中明确传入 `"en_us"` 或 `"zh_cn"`）。
-* 公开版中 `editQuestDescriptionSaved` 对任意 JS 数组的即时内存刷新存在差异，不能保证每次立即生效；使用 Saved 文本修改（例如 `editQuestTitleSaved`）后建议重进世界核对显示与持久化效果。
+```javascript
+ContactEvents.tagUnlocked(event => {
+  console.log('[ContactQuests] 队伍 ' + event.teamId + ' 解锁标签 ' + event.tag + '（来源：' + event.cause + '）')
+})
 
-#### 4. 队伍与任务状态（`ContactQuests`）
+ContactEvents.mutexChanged(event => {
+  if (!event.before.mutex && event.after.mutex) {
+    console.log('[ContactQuests] 任务 ' + event.questId + ' 已因互斥条件锁定')
+  }
+})
+```
+
+#### 4. 任务/奖励编辑与文本覆盖（`ContactQuests`）
+
+* **Global（无 `Saved` 后缀）**修改当前加载的 FTB 任务文件；**Saved** 仅写入当前世界的 overrides 而不修改共享任务配置。调用时请显式传入所有位置参数（`null` 表示保留原值）。
+
+| 分类 | Global 方法 | Saved 方法（仅当前世界） | 说明 |
+| --- | --- | --- | --- |
+| **任务编辑** | `editParcelTask(id, item, count, target)`<br>`editRedPacketTask(id, item, count, blessing, target)`<br>`editPostcardTask(id, style, text, target)` | `editParcelTaskSaved(level, id, item, count, target)`<br>`editRedPacketTaskSaved(level, id, item, count, blessing, target)`<br>`editPostcardTaskSaved(level, id, style, text, target)` | `count` 转为 `Long`。 |
+| **奖励编辑** | `editParcelReward(id, item, count, randomBonus, target)`<br>`editRedPacketReward(id, item, count, blessing, randomBonus, target)`<br>`editPostcardReward(id, style, text, sender)` | `editParcelRewardSaved(level, id, item, count, randomBonus, target)`<br>`editRedPacketRewardSaved(level, id, item, count, blessing, randomBonus, target)`<br>`editPostcardRewardSaved(level, id, style, text, sender)` | `count` 与 `randomBonus` 转为 `Int`。 |
+| **文案覆盖** | `editQuestTitle(id, title, locale)`<br>`editQuestSubtitle(id, subtitle, locale)`<br>`editQuestDescription(id, lines, locale)` | `editQuestTitleSaved(level, id, title, locale)`<br>`editQuestSubtitleSaved(level, id, subtitle, locale)`<br>`editQuestDescriptionSaved(level, id, lines, locale)`<br>`resetQuestTextSaved(level, id, locale)` | 建议显式传入 `"zh_cn"` 或 `"en_us"`。 |
+
+#### 5. 队伍状态、NPC 配置、暂存与邮件发送（`ContactQuests`）
 
 | 方法 | 说明 |
 | --- | --- |
-| `getData(player)` | 获取玩家所属队伍的 `TeamData`（玩家没有队伍时可能报错）。 |
-| `forceQuest(team, id)` / `unforceQuest(team, id)` | 为指定队伍强制解锁任务或取消强制解锁（`id` 为 Quest ID）。 |
-| `blockQuest(team, id)` / `unblockQuest(team, id)` | 为指定队伍锁定任务或取消锁定。 |
-| `resetQuestState(team, id)` | 重置该队伍下此任务的强制解锁与锁定状态。 |
-| `addTag(team, tag)` / `removeTag(team, tag)` | 为队伍添加或移除标签。 |
-| `hasTag(team, tag)` / `getTags(team)` | 判断队伍是否拥有标签（返回 `boolean`）或获取全部标签。 |
-
-上述状态方法仅作用于指定队伍的任务可开始/前置判断，不会完成任务或领取奖励，也不保证覆盖所有 FTB Quests 可见性条件。
-
-#### 5. NPC 配置、暂存与邮件发送（`ContactQuests`）
-
-| 方法 | 说明 |
-| --- | --- |
-| `setNpcConfig(level, name, deliveryTime, autoFill)` | 注册或更新当前世界的脚本 NPC（`deliveryTime` 单位为 tick）。`autoFill` 仅控制邮筒地址补全。 |
-| `updateNpcDeliveryTime(level, name, ticks)` | 更新指定脚本 NPC 的派送延迟（tick）。 |
-| `updateNpcAutoFill(level, name, autoFill)` | 更新指定脚本 NPC 的地址补全开关。 |
-| `removeNpcConfig(level, name)` / `clearNpcConfigs(level)` | 移除单个或清空当前世界的脚本 NPC 配置。 |
-| `setTriggerCount(player, npcName, count)` | 设置玩家在指定 NPC 处的触发计数。 |
-| `getNpcStash(player, npcName)` | 获取玩家在该 NPC 处的暂存物品列表（`List<ItemStack>`）。 |
-| `setNpcStash(player, npcName, items)` | 覆盖设置玩家在该 NPC 处的暂存物品（`items: List<ItemStack>`）。 |
-| `addToNpcStash(player, npcName, items)` | 向暂存追加物品，不会增加触发计数，也不会触发 NPC 回信。 |
-| `clearNpcStash(player, npcName)` | 清空玩家在该 NPC 处的暂存物品。 |
-| `sendMail(player, sender, item, isEnder)` | 通过奖励配送向 **`player` 当前队伍绑定的 Mailbox** 发送单个物品（按发件人与 `isEnder` 分组，可能合包或拆包）。 |
-| `sendParcel(player, sender, items, isEnder)` | 向玩家当前队伍绑定的 Mailbox 发送多个物品（`List<ItemStack>`），遵循相同的分组与合包/拆包机制。 |
-| `createRedPacket(sender, blessing, item)` | 创建红包 `ItemStack`，不会自动发送。 |
-| `createPostcard(sender, text, unlockTags, style, isEnder)` | 创建明信片 `ItemStack`，不会自动发送；玩家主手右键使用后会将 `unlockTags`（`List<String>`）添加到当前队伍。 |
-
-`isEnder = true` 会跳过派送倒计时，但仍需服务器处理、有效的队伍绑定邮箱以及可用空间，配送失败时会重试，因此不保证瞬间到账。
+| `getData(player)` / `openQuest(player, questId)` | 获取玩家所属 `TeamData`，或通知客户端打开指定任务界面。 |
+| `forceQuest(team, id)` / `unforceQuest(team, id)` | 为队伍强制解锁或取消强制解锁任务。 |
+| `blockQuest(team, id)` / `unblockQuest(team, id)` / `resetQuestState(team, id)` | 为队伍脚本锁定、解锁或清除状态限制。 |
+| `addTag(team, tag)` / `removeTag(team, tag)` / `hasTag(team, tag)` / `getTags(team)` | 增删查队伍解锁标签。 |
+| `setNpcConfig(level, name, deliveryTime, autoFill)` / `updateNpcDeliveryTime` / `updateNpcAutoFill` / `removeNpcConfig` / `clearNpcConfigs` | 注册、修改或移除世界级脚本 NPC 的配送延迟与地址补全。 |
+| `setTriggerCount(player, npcName, count)` / `getNpcStash` / `setNpcStash` / `addToNpcStash` / `clearNpcStash` | 读写玩家在指定 NPC 处的触发次数与暂存物品。 |
+| `sendMail(player, sender, item, isEnder)` / `sendParcel(player, sender, items, isEnder)` | 通过奖励配送投递至当前队伍绑定的邮箱。 |
+| `createRedPacket(sender, blessing, item)` / `createPostcard(sender, text, unlockTags, style, isEnder)` | 构造红包或带标签明信片 `ItemStack`。 |
 
 #### 6. 事件：`ContactEvents.registerReplacers`
 
 | 方法 | 说明 |
 | --- | --- |
-| `event.registerPostcardTask(key, (player, team) => string)` | 注册明信片任务匹配使用的动态占位符。 |
-| `event.registerRedPacketTask(key, (player, team) => string)` | 注册红包任务匹配使用的动态占位符。 |
-| `event.registerPostcardReward((text, player) => string)` | 在发送前处理明信片奖励文本。 |
-| `event.registerRedPacketReward((text, player) => string)` | 在发送前处理红包奖励祝福语文本。 |
-| `event.registerNpcReply((text, context) => string \| null)` | 处理 NPC 回信文本（`context` 包含 `player`、`name`、`triggerCount`、`itemStacks`）。返回 `null` 表示该候选文本无效并改选其他候选。 |
-
-默认内置任务占位符包括 `<player_name>`、`<team_name>`、`<team_size>`；NPC 内置占位符见 [NPC 交互配置](https://github.com/NightFrost42/ContactQuests/wiki/NPC-Interaction-Config---NPC-%E4%BA%A4%E4%BA%92%E9%85%8D%E7%BD%AE#中文配置)。
+| `event.registerPostcardTask(key, (player, team) => string)` | 注册明信片任务匹配动态占位符。 |
+| `event.registerRedPacketTask(key, (player, team) => string)` | 注册红包任务匹配动态占位符。 |
+| `event.registerPostcardReward((text, player) => string)` | 发送前替换明信片奖励文本。 |
+| `event.registerRedPacketReward((text, player) => string)` | 发送前替换红包奖励祝福语。 |
+| `event.registerNpcReply((text, context) => string \| null)` | 处理 NPC 回信文本（返回 `null` 表示舍弃该候选并重选）。 |
 
 ```javascript
 ContactEvents.registerReplacers(event => {
-  // 演示自定义任务占位符：匹配玩家资料名
-  event.registerPostcardTask('<author>', (player, team) => {
-    return String(player.getGameProfile().getName())
-  })
-
-  // 演示奖励替换器：替换明信片奖励文本中的自定义 <author> 标记
-  event.registerPostcardReward((text, player) => {
-    return String(text).replace('<author>', String(player.getGameProfile().getName()))
-  })
+  event.registerPostcardTask('<author>', (player, team) => String(player.getGameProfile().getName()))
+  event.registerPostcardReward((text, player) => String(text).replace('<author>', String(player.getGameProfile().getName())))
 })
 ```
 
